@@ -13,12 +13,25 @@
 #include "cudaImage.h"
 #include "cudaSift.h"
 
-void DrawKeypoints(cv::Mat &img, SiftData &siftData)
+void DrawKeypoints(cv::Mat &img, SiftData &siftData, cv::Mat &mask = cv::Mat())
 {
   SiftPoint *pts = siftData.h_data;
   for (int i = 0; i < siftData.numPts; i++) {
     int x = (int)(pts[i].xpos + 0.5f);
     int y = (int)(pts[i].ypos + 0.5f);
+    
+    // Check if mask is not empty and if the point is within mask bounds
+    if (!mask.empty()) {
+      if (x >= 0 && x < mask.cols && y >= 0 && y < mask.rows) {
+        // Only draw if mask value is greater than 0
+        if (mask.at<uchar>(y, x) <= 127) {
+          continue; // Skip this keypoint
+        }
+      } else {
+        continue; // Skip if point is outside mask bounds
+      }
+    }
+    
     float scale = pts[i].scale;
     int r = std::max(2, (int)(scale * 1.41f));
     cv::circle(img, cv::Point(x, y), r, cv::Scalar(0, 255, 0), 1);
@@ -29,20 +42,64 @@ void DrawKeypoints(cv::Mat &img, SiftData &siftData)
   }
 }
 
+std::vector<cv::KeyPoint> Convert2CV2(SiftData &siftData, cv::Mat &mask = cv::Mat())
+{
+  std::vector<cv::KeyPoint> keypoints;
+  SiftPoint *pts = siftData.h_data;
+  
+  for (int i = 0; i < siftData.numPts; i++) {
+    int x = (int)(pts[i].xpos + 0.5f);
+    int y = (int)(pts[i].ypos + 0.5f);
+    
+    // Check if mask is not empty and if the point is within mask bounds
+    if (!mask.empty()) {
+      if (x >= 0 && x < mask.cols && y >= 0 && y < mask.rows) {
+        // Only include if mask value is greater than 127
+        if (mask.at<uchar>(y, x) <= 127) {
+          continue; // Skip this keypoint
+        }
+      } else {
+        continue; // Skip if point is outside mask bounds
+      }
+    }
+    
+    float scale = pts[i].scale;
+    float angle = pts[i].orientation;
+    
+    // Convert SiftPoint to cv::KeyPoint
+    cv::KeyPoint kp;
+    kp.pt.x = pts[i].xpos;
+    kp.pt.y = pts[i].ypos;
+    kp.size = scale * 2.0f; // cv::KeyPoint size is diameter
+    kp.angle = angle;
+    kp.response = 1.0f; // Placeholder response value
+    kp.octave = 0; // Placeholder octave value
+    kp.class_id = -1; // No class ID
+    
+    keypoints.push_back(kp);
+  }
+  
+  return keypoints;
+}
+
 int main(int argc, char **argv)
 {
-  std::string imagePath = "data/img1.png";
+  std::string imagePath = "data/13_116d39e3-2265-4c5f-9cdc-715628847fff.jpg";
+  std::string maskPath = "data/13_116d39e3-2265-4c5f-9cdc-715628847fff.jpg.png";
   int devNum = 0;
   float thresh = 3.0f;
   int numOctaves = 5;
 
   if (argc > 1) imagePath = argv[1];
-  if (argc > 2) devNum = std::atoi(argv[2]);
-  if (argc > 3) thresh = std::atof(argv[3]);
-  if (argc > 4) numOctaves = std::atoi(argv[4]);
+  if (argc > 2) maskPath = argv[2];
+  if (argc > 3) devNum = std::atoi(argv[3]);
+  if (argc > 4) thresh = std::atof(argv[4]);
+  if (argc > 5) numOctaves = std::atoi(argv[5]);
 
   // Load image
   cv::Mat origImg = cv::imread(imagePath, cv::IMREAD_GRAYSCALE);
+  cv::Mat mask = cv::imread(maskPath, cv::IMREAD_GRAYSCALE);
+  
   if (origImg.empty()) {
     std::cerr << "Error: Cannot load image: " << imagePath << std::endl;
     return -1;
@@ -95,7 +152,7 @@ int main(int argc, char **argv)
   // Draw keypoints and save
   cv::Mat colorImg;
   cv::cvtColor(origImg, colorImg, cv::COLOR_GRAY2BGR);
-  DrawKeypoints(colorImg, siftData);
+  DrawKeypoints(colorImg, siftData, mask);
   cv::imwrite("data/keypoints.png", colorImg);
   std::cout << "Keypoints saved to data/keypoints.png" << std::endl;
 

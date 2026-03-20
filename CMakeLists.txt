@@ -16,6 +16,7 @@ set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 # ---- CUDA architecture: Ada Lovelace (RTX 4060 Ti) ----
 set(CMAKE_CUDA_ARCHITECTURES 89)
 
+set(OpenCV_DIR "C:/Users/13694/Documents/OpenCV/opencv/build/")
 # ---- Find OpenCV ----
 find_package(OpenCV REQUIRED)
 
